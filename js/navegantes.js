@@ -100,12 +100,6 @@ document.addEventListener('keydown', e => {
     if (e.key === 'Enter') {
         if (screenCover && !screenCover.classList.contains('hidden')) {
             startFromCover();
-        } else {
-            const directContainer = document.getElementById('direct-input-container');
-            if (directContainer && !directContainer.classList.contains('hidden')) {
-                const submitBtn = document.getElementById('btn-submit-answer');
-                if (submitBtn && !submitBtn.disabled) checkDirectAnswer();
-            }
         }
     }
 });
@@ -165,7 +159,7 @@ function showScreen(screenId) {
     document.getElementById(screenId).classList.remove('hidden');
 }
 
-function selectServer(server) { selectedServer = server; showScreen('screen-difficulty'); }
+function selectServer(server) { selectedServer = server; difficultyLevel = 1; showScreen('screen-mode'); }
 function selectDifficulty(level) { difficultyLevel = level; showScreen('screen-mode'); }
 function selectGameMode(mode) {
     gameMode = mode;
@@ -200,6 +194,7 @@ function startGame(e) {
 }
 
 function resetStats() {
+    bags={}; islandBag=[]; ended=false; answered=false;
     scoreTeam1 = 0; scoreTeam2 = 0; soloCorrect = 0; soloTotal = 0;
     currentTurn = 1; currentRound = 1;
     for (let k in serverStats) { serverStats[k].correct = 0; serverStats[k].total = 0; }
@@ -213,6 +208,7 @@ function shuffleArray(arr) {
     return arr;
 }
 
+/* Motor anterior conservado (v1).
 // 3. GENERADOR DE RETOS DE POTENCIACIÓN Y RADICACIÓN
 
 // Oculta todos los contenedores de preguntas
@@ -436,8 +432,109 @@ function renderCableGame() {
     });
 }
 
+
+*/
+// v2.0 — motor matemático independiente de la presentación
+const rnd=(a,b)=>a+Math.floor(Math.random()*(b-a+1)), pick=a=>a[rnd(0,a.length-1)], gcd=(a,b)=>b?gcd(b,a%b):a;
+const pow=(a,b)=>`${a}^{${b}}`, frac=(a,b)=>`\\frac{${a}}{${b}}`, root=(k,r)=>`\\sqrt${k===2?'':`[${k}]`}{${r}}`, mul=(a,b)=>`${a}\\cdot ${b}`;
+const families={isla1:8,isla2:9,isla3:7};
+let bags={}, islandBag=[], activeChallenge, answered=false, ended=false;
+function nextFamily(island){if(!bags[island]?.length)bags[island]=shuffleArray(Array.from({length:families[island]},(_,i)=>i+1));return bags[island].pop();}
+function generate(island,id){let a=rnd(2,10),m=rnd(2,8),n=rnd(2,8),p=rnd(2,8),q=-rnd(1,8),k=rnd(2,5),b=rnd(2,12);let kind='power',question,answer,instruction='Reduce a una sola potencia de la base original.',index=k;
+const num=(expr,v)=>{kind='number';question=expr;answer=[v];instruction='Calcula el resultado.';};
+const power=(expr,base,e,ins)=>{question=expr;answer=[base,e];if(ins)instruction=ins;};
+if(island==='isla1')switch(id){
+case 1:{let g=Math.random()<.5,e=rnd(2,4);num(pow(g?`(-${a})`:`-${a}`,e),g?(-a)**e:-(a**e));break;}
+case 2:case 3:{a=pick([-1,1])*rnd(1,12);num(pow(a<0?`(${a})`:a,id-2),id===2?1:a);break;}
+case 4:power(mul(pow(a,m),pow(a,n)),a,m+n);break;
+case 5:m=n+rnd(1,6);power(frac(pow(a,m),pow(a,n)),a,m-n);break;
+case 6: m=rnd(2,5);n=rnd(2,5);power(pow(`(${pow(a,m)})`,n),a,m*n);break;
+case 7:power(mul(pow(a,m),pow(b,m)),a*b,m,'Reduce a una potencia multiplicando las bases y conservando el exponente.');break;
+case 8:power(frac(pow(a*b,m),pow(b,m)),a,m,'Reduce a una potencia dividiendo las bases y conservando el exponente.');break;
+}
+if(island==='isla2')switch(id){
+case 1:kind='fraction';question=pow(a,-m);answer=[1,a,m];instruction='Expresa como fracción con numerador 1 y potencia positiva en el denominador.';break;
+case 2:power(frac(1,pow(a,m)),a,-m,'Expresa como potencia de la misma base con exponente negativo.');break;
+case 3:m=pick([-1,1])*m;power(pow(a,m),a,-m,'Escribe el inverso multiplicativo como potencia de la misma base.');break;
+case 4:num(mul(pow(a,m),pow(a,-m)),1);break;
+case 5:m=pick([-1,1])*m;num(`${mul(pow(a,m),pow(a,'\\square'))}=1`,-m);instruction='Determina el exponente faltante.';break;
+case 6:power(frac(pow(a,m),pow(a,m+n)),a,-n);break;
+case 7:if(Math.random()<.5)power(frac(mul(pow(a,m),pow(a,n)),pow(a,p)),a,m+n-p);else power(frac(pow(a,m),mul(pow(a,n),pow(a,p))),a,m-n-p);break;
+case 8:if(Math.random()<.5)power(pow(`\\left(${frac(pow(a,m),pow(a,n))}\\right)`,p),a,(m-n)*p);else power(pow(`(${mul(pow(a,m),pow(a,n))})`,p),a,(m+n)*p);break;
+case 9:if(Math.random()<.5)power(mul(pow(`\\left[${frac(pow(a,m),pow(a,n))}\\right]`,p),pow(a,q)),a,(m-n)*p+q);else power(mul(frac(pow(`(${pow(a,m)})`,n),pow(a,p)),pow(a,q)),a,m*n-p+q);break;
+}
+if(island==='isla3')switch(id){
+case 1:a=rnd(2,Math.floor(1000**(1/k)+1e-9));num(root(k,a**k),a);break;
+case 2:num(root(k,pow(a,k)),a);break;
+case 3:num(pow(`(${root(k,a)})`,k),a);break;
+case 4:p=rnd(2,3);num(root(k,pow(a,k*p)),a**p);break;
+case 5:{let pairs=[];for(let c=2;c<=5;c++)for(let r=2;r<=20;r++)if(c**k*r<=1000&&![2,3,5,7,11,13,17,19].some(t=>r%(t**k)===0))pairs.push([c,r]);let [c,r]=pick(pairs);kind='root';question=root(k,c**k*r);answer=[c,r];instruction='Simplifica completamente el radical.';break;}
+case 6:case 7:m=pick([1,2,3,4,5].filter(x=>gcd(x,k)===1));kind=id===6?'rational':'toRoot';question=id===6?root(k,pow(a,m)):pow(a,frac(m,k));answer=id===6?[a,m,k]:[k,a,m];instruction=id===6?'Expresa como potencia con exponente fraccionario irreducible.':'Expresa como radical conservando la base y la fracción original.';break;
+}
+return {island,id,kind,question,answer,instruction,index,operands:[a,m,n,p,q,b],complex:island==='isla2'&&id>=7};}
+function notation(c,v=c.answer){switch(c.kind){case 'number':return String(v[0]);case 'power':return pow(v[0],v[1]);case 'fraction':return frac(v[0],pow(v[1],v[2]));case 'root':return `${v[0]}${root(c.index,v[1])}`;case 'rational':return pow(v[0],frac(v[1],v[2]));case 'toRoot':return root(v[0],pow(v[1],v[2]));}}
+// Exact canonical value via prime exponent vectors (positive rational powers).
+function valueKey(c,v){if(c.kind==='number')return `N:${v[0]}`;let terms;switch(c.kind){case 'power':terms=[[v[0],v[1],1]];break;case 'fraction':terms=[[v[0],1,1],[v[1],-v[2],1]];break;case 'root':terms=[[v[0],1,1],[v[1],1,c.index]];break;case 'rational':terms=[[v[0],v[1],v[2]]];break;case 'toRoot':terms=[[v[1],v[2],v[0]]];break;}let factors={};for(let [b,e,d] of terms){if(b<1||d<1)return 'invalid';for(let p=2;p<=b;p++){while(b%p===0){b/=p;let [n,t]=factors[p]||[0,1];let nn=n*d+e*t,dd=t*d,g=gcd(Math.abs(nn),dd);factors[p]=[nn/g,dd/g];}}}return Object.entries(factors).filter(([p,[n,d]])=>n!==0).map(([p,[n,d]])=>`${p}:${n}/${d}`).join(',')||'one';}
+function options(c){let out=[c.answer],seen=new Set([valueKey(c,c.answer)]),v=c.answer;let candidates=[];const add=(i,x)=>{let t=[...v];t[i]=x;candidates.push(t);};
+if(c.kind==='number'){add(0,-v[0]);add(0,v[0]+1);add(0,v[0]-1);add(0,v[0]*2);}else if(c.kind==='power'){let [a,m,n,p,q,b]=c.operands;if(c.island==='isla1'){if(c.id===4){add(1,m*n);add(1,m-n);}if(c.id===5){add(1,m+n);add(1,m*n);}if(c.id===6){add(1,m+n);add(1,m-n);}if(c.id===7){add(0,a+b);add(1,m*2);}if(c.id===8){add(0,a*b);add(1,m*2);}}if(c.complex){add(1,v[1]-q);add(1,v[1]-2*q);}add(1,-v[1]);add(1,v[1]+1);add(1,v[1]-1);add(1,v[1]*2);}else if(c.kind==='fraction'){add(2,v[2]+1);add(2,Math.max(1,v[2]-1));add(1,v[1]+1);}else if(c.kind==='root'){add(0,v[0]+1);add(1,v[1]+1);add(0,v[0]**c.index);}else if(c.kind==='rational'){add(1,v[2]);add(2,v[1]);add(1,v[1]+1);}else{add(0,v[2]);add(2,v[0]);add(2,v[2]+1);}
+for(let i=1;i<=12;i++)add(c.kind==='number'?0:c.kind==='power'?1:c.kind==='fraction'?2:c.kind==='root'?1:c.kind==='rational'?1:2,v[c.kind==='number'?0:c.kind==='power'?1:c.kind==='fraction'?2:c.kind==='root'?1:c.kind==='rational'?1:2]+i);
+for(let t of candidates){if(c.kind!=='number'&&c.kind!=='power'&&t.some(x=>x<1))continue;let key=valueKey(c,t);if(key==='invalid'||seen.has(key))continue;seen.add(key);out.push(t);if(out.length===4)break;}return shuffleArray(out);}
+const $=id=>document.getElementById(id);
+function renderMath(el,tex){try{if(window.katex){window.katex.render(tex,el,{throwOnError:true,trust:false});return;}}catch(e){}el.textContent=tex.replace(/\\cdot/g,' × ').replace(/\\left|\\right/g,'').replace(/\\frac\{([^{}]*)\}\{([^{}]*)\}/g,'($1)/($2)').replace(/\\sqrt/g,'√').replace(/\\square/g,'□');}
+function showChallenge(c){$('challenge-instruction').textContent=c.instruction;renderMath($('hack-display'),c.question);correctAnswer=notation(c);}
+function hideAllQuestionContainers(){for(let id of ['options-container','structured-container','drag-game-container','cable-game-container'])$(id).classList.add('hidden');}
+function loadNextQuestion(){if(ended || (!$('btn-next').classList.contains('hidden') && !answered))return;if(gameMode!=='solitario'&&currentRound-1>=maxRounds)return endGame();answered=false;$('btn-next').classList.add('hidden');$('feedback').textContent='';hideAllQuestionContainers();if(selectedServer==='root'){if(!islandBag.length)islandBag=shuffleArray(['isla1','isla2','isla3']);currentActiveServer=islandBag.pop();}else currentActiveServer=selectedServer;activeChallenge=generate(currentActiveServer,nextFamily(currentActiveServer));let c=activeChallenge;let mode=questionType==='mixed'?pick(c.complex?['multiple','direct']:['multiple','direct','drag','cable']):questionType;showChallenge(c);if(mode==='direct')renderStructured(c);else if(mode==='drag')renderDragV2(c);else if(mode==='cable')renderCableV2(c);else renderMultiple(c);updateUI();}
+function renderMultiple(c){let box=$('options-container');box.replaceChildren();box.classList.remove('hidden');for(let v of options(c)){let btn=document.createElement('button');renderMath(btn,notation(c,v));btn.onclick=()=>processResult(v.every((x,i)=>x===c.answer[i]));box.append(btn);}}
+function renderStructured(c){let box=$('structured-container');box.classList.remove('hidden');let fields=$('structured-fields');fields.replaceChildren();let inputs=[];function field(i,label,signed=false){let e=document.createElement('input');e.type='text';e.inputMode='numeric';e.autocomplete='off';e.maxLength=8;e.placeholder='?';e.setAttribute('aria-label',label);e.oninput=()=>{e.value=e.value.replace(/−/g,'-').replace(signed?/[^0-9-]/g:/[^0-9]/g,'').replace(/(?!^)-/g,'');update();};inputs[i]=e;if(signed){let sign=document.createElement('button');sign.type='button';sign.className='nav-sign';sign.textContent='±';sign.setAttribute('aria-label','Cambiar signo');sign.onclick=()=>{e.value=e.value.startsWith('-')?e.value.slice(1):'-'+e.value;update();};return wrap('nav-signed',e,sign);}return e;}function wrap(cls,...nodes){let e=document.createElement('span');e.className=cls;e.append(...nodes);return e;}const P=(a,b)=>wrap('nav-power',a,wrap('nav-exp',b)), F=(a,b)=>wrap('nav-frac',wrap('nav-num',a),b), R=(i,r)=>wrap('nav-root',wrap('nav-index',i),wrap('nav-rootmark','√'),wrap('nav-radicand',r));let labels;
+switch(c.kind){case 'number':fields.append(field(0,'Resultado',true));labels='Resultado';break;case 'power':fields.append(P(field(0,'Base'),field(1,'Exponente',true)));labels='Base · Exponente';break;case 'fraction':fields.append(F(field(0,'Numerador'),P(field(1,'Base'),field(2,'Exponente'))));labels='Numerador · Base · Exponente';break;case 'root':fields.append(field(0,'Coeficiente'),R(c.index===2?'':String(c.index),field(1,'Radicando')));labels='Coeficiente · Radicando';break;case 'rational':fields.append(P(field(0,'Base'),F(field(1,'Numerador'),field(2,'Denominador'))));labels='Base · Numerador · Denominador';break;case 'toRoot':fields.append(R(field(0,'Índice'),P(field(1,'Base'),field(2,'Exponente'))));labels='Índice · Base · Exponente';break;}
+$('structured-labels').textContent=labels;function update(){let v=inputs.map(e=>/^-?\d+$/.test(e.value)?String(Number(e.value)):'\\square');renderMath($('structured-preview'),notation(c,v));$('structured-submit').disabled=!inputs.every(e=>/^-?\d+$/.test(e.value));}box.onsubmit=e=>{e.preventDefault();if(!$('structured-submit').disabled)processResult(inputs.every((e,i)=>Number(e.value)===c.answer[i]));};update();}
+function renderDragV2(c) {
+    $('drag-game-container').classList.remove('hidden');
+    $('challenge-instruction').textContent = c.instruction + ' Arrastra la cápsula o toca directamente el destino.';
+    $('hack-display').textContent = '⚓ Navegación precisa';
+    const source = $('drag-source-container'), targets = $('drag-targets-container');
+    source.replaceChildren(); targets.replaceChildren();
+    const item = document.createElement('button');
+    item.type = 'button'; item.className = 'drag-item'; item.draggable = true;
+    renderMath(item, c.question);
+    let dragging = false;
+    const clearHighlight = () => targets.querySelectorAll('.drag-over').forEach(t => t.classList.remove('drag-over'));
+    item.onclick = () => { if (!answered && !ended) item.classList.toggle('nav-selected'); };
+    item.ondragstart = e => {
+        if (answered || ended) { e.preventDefault(); return; }
+        dragging = true;
+        e.dataTransfer.setData('text/plain', 'nav');
+        e.dataTransfer.effectAllowed = 'move';
+        item.classList.add('nav-selected');
+    };
+    item.ondragend = () => { dragging = false; clearHighlight(); item.classList.remove('nav-selected'); };
+    source.append(item);
+    for (const v of options(c)) {
+        const t = document.createElement('button');
+        t.type = 'button'; t.className = 'drag-target'; renderMath(t, notation(c,v));
+        const finish = () => {
+            if (answered || ended || !t.isConnected) return;
+            dragging = false; clearHighlight(); item.classList.remove('nav-selected');
+            processResult(v.every((x,i) => x === c.answer[i]));
+        };
+        t.onclick = finish;
+        t.ondragenter = t.ondragover = e => {
+            if (!dragging || answered || ended) return;
+            e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+            clearHighlight(); t.classList.add('drag-over');
+        };
+        t.ondragleave = e => {
+            if (e.relatedTarget && t.contains(e.relatedTarget)) return;
+            t.classList.remove('drag-over');
+        };
+        t.ondrop = e => { e.preventDefault(); if (dragging) finish(); };
+        targets.append(t);
+    }
+}
+function renderCableV2(c){let pairs=[c],keys=new Set([valueKey(c,c.answer)]);for(let i=0;i<150&&pairs.length<3;i++){let x=generate(c.island,c.id),key=valueKey(x,x.answer);if(!keys.has(key)){keys.add(key);pairs.push(x);}}if(pairs.length<3){renderMultiple(c);return;}$('cable-game-container').classList.remove('hidden');$('challenge-instruction').textContent=c.instruction+' Conecta las tres parejas.';$('hack-display').textContent='🗺️ Rutas marítimas';correctAnswer=pairs.map(x=>`${x.question}\\;\\to\\;${notation(x)}`).join('\\quad ');let left=$('cable-left-col'),right=$('cable-right-col');left.replaceChildren();right.replaceChildren();$('cable-svg-canvas').replaceChildren();cableState={selectedLeft:null,matches:[],pairs};function node(x,i,side){let e=document.createElement('button');e.className='cable-node';renderMath(e,side==='left'?x.question:notation(x));e.onclick=()=>selectCableNode(side,i,e);return e;}pairs.forEach((x,i)=>left.append(node(x,i,'left')));shuffleArray(pairs.map((x,i)=>i)).forEach(i=>right.append(node(pairs[i],i,'right')));}
+
 function selectCableNode(side, id, element) {
-    if (element.classList.contains('matched')) return;
+    if (answered || ended || element.classList.contains('matched')) return;
 
     if (side === 'left') {
         document.querySelectorAll('#cable-left-col .cable-node').forEach(n => n.classList.remove('selected'));
@@ -458,12 +555,12 @@ function selectCableNode(side, id, element) {
             cableState.selectedLeft = null;
 
             if (cableState.matches.length === cableState.pairs.length) {
-                setTimeout(() => processResult(true), 600);
+                processResult(true);
             }
         } else {
             // Conexión Incorrecta: Dibujar línea de error temporal y procesar fallo
             drawCableLine(leftEl, rightEl, false);
-            setTimeout(() => processResult(false), 500);
+            processResult(false);
         }
     }
 }
@@ -494,6 +591,7 @@ function drawCableLine(fromNode, toNode, isCorrect) {
     svg.appendChild(line);
 }
 
+/* Mecánicas y generadores anteriores deshabilitados.
 // --- 4. SECUENCIA DE PASOS DE NAVEGACIÓN ---
 const SEQUENCE_BANKS = {
     isla1: [
@@ -748,7 +846,11 @@ function checkDirectAnswer() {
     processResult(userVal.toLowerCase() === correctAnswer.toLowerCase());
 }
 
+
+*/
 function processResult(isCorrect) {
+    if(answered || ended) return; answered=true;
+    document.querySelectorAll('#screen-game #options-container button, #structured-container input, #structured-container button, #drag-game-container button, #cable-game-container button').forEach(e=>e.disabled=true);
     const feedback = document.getElementById('feedback');
     serverStats[currentActiveServer].total++;
     if (isCorrect) serverStats[currentActiveServer].correct++;
@@ -762,7 +864,7 @@ function processResult(isCorrect) {
         } else {
             playSFX('wrong');
             feedback.style.color = '#e74c3c';
-            feedback.innerText = `🌊 ¡GALEÓN ENCALLADO! Las coordenadas correctas eran: ${correctAnswer}`;
+            feedback.innerText = `🌊 ¡GALEÓN ENCALLADO! Las coordenadas correctas eran:`;
         }
     } else {
         const teamName = currentTurn === 1 ? team1Name : team2Name;
@@ -772,11 +874,12 @@ function processResult(isCorrect) {
             if (currentTurn === 1) scoreTeam1++; else scoreTeam2++;
         } else {
             playSFX('wrong'); feedback.style.color = '#e74c3c';
-            feedback.innerText = `💨 DISPARO FALLIDO DE ${teamName}. La respuesta era ${correctAnswer}`;
+            feedback.innerText = `💨 DISPARO FALLIDO DE ${teamName}. La respuesta era:`;
         }
         currentTurn = currentTurn === 1 ? 2 : 1;
         currentRound++;
     }
+    if(!isCorrect){const solution=document.createElement('div');solution.className='nav-solution';renderMath(solution,correctAnswer);feedback.append(solution);}
     document.getElementById('btn-next').classList.remove('hidden');
     updateUI();
 }
@@ -812,6 +915,7 @@ function confirmEndGame() {
 
 // 5. REPORTE FINAL DE BITÁCORA
 async function endGame() {
+    if(ended)return; ended=true;
     const resultsTitle = document.getElementById('results-title');
     const winnerMessage = document.getElementById('winner-message');
     const finalScores = document.getElementById('final-scores');
@@ -825,7 +929,7 @@ async function endGame() {
             <div style="background: rgba(212, 175, 55, 0.05); padding: 18px; border-radius: 8px; border: 1px dashed #d4af37; text-align: left; max-width: 480px; margin: 0 auto;">
                 <p><strong>Navegante / Capitán:</strong> ${playerName}</p>
                 <p><strong>Isla Explorada:</strong> ${selectedServer === 'root' ? 'EL CALAMAR REAL (Prueba del Capitán)' : selectedServer.toUpperCase()}</p>
-                <p><strong>Rango Naval:</strong> Rango ${difficultyLevel}</p>
+                <p><strong>Versión:</strong> 2.0</p>
                 <hr style="border: 0; border-top: 1px dashed #d4af37; margin: 10px 0;">
                 <p><strong>Coordenadas Calculadas:</strong> ${soloTotal}</p>
                 <p><strong>Aciertos Logrados:</strong> ${soloCorrect}</p>
@@ -854,7 +958,7 @@ async function endGame() {
                     mode: `${selectedServer}_${difficultyLevel}_${questionType}`,
                     score: soloCorrect,
                     effectiveness: accuracy,
-                    details: `Isla: ${selectedServer.toUpperCase()} | Rango: ${difficultyLevel} | Catalejo: ${questionType}`
+                    details: `Isla: ${selectedServer.toUpperCase()} | Versión: 2.0 | Catalejo: ${questionType}`
                 });
             } catch (err) { console.error("Error al guardar en Firestore:", err); }
         }
@@ -943,7 +1047,7 @@ async function loadLeaderboard() {
     try {
         const scores = await getTopScores('navegantes', combinedMode, 10);
         if (!scores || scores.length === 0) {
-            tbody.innerHTML = `<tr><td colspan="4">Sin récords registrados en ${currentLeaderboardServer.toUpperCase()} (Rango ${currentLeaderboardLevel}). ¡Sé el primer Capitán!</td></tr>`;
+            tbody.innerHTML = `<tr><td colspan="4">Sin récords registrados en ${currentLeaderboardServer.toUpperCase()}. ¡Sé el primer Capitán!</td></tr>`;
             return;
         }
         tbody.innerHTML = '';
@@ -972,8 +1076,8 @@ window.selectDifficulty = selectDifficulty;
 window.selectGameMode = selectGameMode;
 window.startSoloGame = startSoloGame;
 window.startGame = startGame;
-window.checkAnswer = checkAnswer;
-window.checkDirectAnswer = checkDirectAnswer;
+// window.checkAnswer = checkAnswer;
+// window.checkDirectAnswer = checkDirectAnswer;
 window.loadNextQuestion = loadNextQuestion;
 window.confirmEndGame = confirmEndGame;
 window.resetToServerSelection = resetToServerSelection;
@@ -987,5 +1091,5 @@ window.onLeaderboardTypeChange = onLeaderboardTypeChange;
 window.openLeaderboardModal = openLeaderboardModal;
 window.closeLeaderboardModal = closeLeaderboardModal;
 // Exposición global
-window.checkSequenceAnswer = checkSequenceAnswer;
-window.moveSequence = moveSequence;
+// window.checkSequenceAnswer = checkSequenceAnswer;
+// window.moveSequence = moveSequence;
